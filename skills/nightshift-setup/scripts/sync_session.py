@@ -58,7 +58,7 @@ def entries_of(path: Path, minion: str | None) -> Iterator[dict[str, Any]]:
 
 
 def step_of(block: Any, own_kind: str, secrets: list[str]) -> dict[str, Any] | None:
-    """One content block as a SessionStep in backend/transcripts.py; None for thinking and anything else."""
+    """One content block as a SessionStep in backend/features/transcripts/; None for thinking and anything else."""
     kind = block.get("type") if isinstance(block, dict) else None
     if kind == "text" and block.get("text"):
         return {"kind": own_kind, "text": clean(block["text"], secrets)}
