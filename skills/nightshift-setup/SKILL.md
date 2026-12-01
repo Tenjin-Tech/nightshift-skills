@@ -183,6 +183,29 @@ command = ["agent-browser", "--version"]  # A list of words, run without a shell
 
 Show the diff, and commit on a new branch only if the user agrees.
 
+## Needs: `.nightshift/capabilities.toml` and a job's `needs`
+
+Do this when the user wants a job to run only where something works: a connector signed in as one account, a browser, a database. A job with `needs = ["<name>"]` goes only to a worker whose own test found each of them: a session (a Claude routine, Codex cloud, a pass on a computer) tests them right after check-in, a computer running nightshift-local once a day from `[[capability]]` in its `.nightshift/local.toml`. Others show `waiting for a worker with <name>`. Prefer it to `runs_on`, which only trusts a label someone typed.
+
+Declare each name the jobs need in `.nightshift/capabilities.toml`, with one read-only test: never a tool or command that sends, writes or changes anything, since it runs at every check-in. A tool is named in full, under each name it has (a claude.ai connector is `mcp__claude_ai_<Name>__<tool>`, a Claude Code server `mcp__<server>__<tool>`). `expect` checks whose account answered, not only that one did: `value` must appear as a whole word in what the result holds at `path`, ignoring case (`Name <me@example.com>` holds `me@example.com`). `path` joins by dots the keys and list indexes of the tool's JSON result, then, where that reaches text, the label of a line in it: many tools answer `{"result": "User ID: U0123\n..."}`, whose `result.User ID` is `U0123`. Without `path`, the whole result, or a command's output. Prefer a tool that names the signed-in account (a profile or whoami) to a search: a mail thread, even in Sent, also holds other people's addresses.
+
+```toml
+[[capability]]
+name = "slack-work"
+tools = ["mcp__claude_ai_Slack__slack_read_user_profile", "mcp__Slack__slack_read_user_profile"]
+expect = { path = "result.User ID", value = "U0123ABCD" }  # With no user_id, it reads the signed-in user.
+
+[[capability]]
+name = "browser"
+command = ["npx", "playwright", "--version"]  # A list of words. Exit code 0 activates it.
+```
+
+- Run each test once yourself before writing it, and read the real result to set `path`: tools answer in their own shape.
+- A job's `needs` must name declared capabilities: `validate_jobs` refuses others. Changing `needs` never makes a job run again.
+- A command runs unattended in a routine: add an allow rule for it to `.claude/settings.json`. Codex cloud loads no MCP tool, so the factory starts no Codex cloud task for a job that needs a tool-only capability.
+- A computer counts a capability its `local.toml` declares under the same name, activated on each of its logins, never one with `expect`: it does not check identities yet.
+- Sessions need the nightshift-factory skill at version 9 or later; an older one shows `update the nightshift-factory skill to run jobs that need capabilities`.
+
 ## Job format: `.nightshift/jobs/<id>.toml`
 
 Only these fields are accepted; anything else fails validation.
@@ -227,6 +250,7 @@ every = "7d"                              # weekly, whether or not anything chan
 # agent = "codex"                         # only Codex workers run it ("claude": only Claude Code; "any": both)
 # agent = ["codex", "claude"]             # Codex while it can; Claude when Codex is out of allowance or not checking in
 # runs_on = "brain-a-reader"              # only routines whose NIGHTSHIFT_LABELS include this label, or the computer of that name, run it
+# needs = ["browser"]                     # only workers whose own test found these .nightshift/capabilities.toml capabilities run it
 # secrets = ["BILLING_KEY"]               # on a computer: variables its session gets from that job's own Keychain entry
 # allow = ["Bash(bq query:*)"]            # on a computer: permission rules for its session alone
 watch = ["src"]                           # without every: also run again when these change
