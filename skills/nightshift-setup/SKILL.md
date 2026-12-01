@@ -8,7 +8,7 @@ Night Shift jobs live in the repository they watch, the way GitHub Actions workf
 ```
 .nightshift/jobs/<id>.toml           # one standing job
 .nightshift/procedures/<name>.md     # the instructions its minion follows
-.nightshift/defaults.toml            # ticket_prefix = "RB" (its Night Shift tickets: RB-12); optional agent = "claude" or "codex"; [departments], each role's department
+.nightshift/defaults.toml            # ticket_prefix = "RB" (its Night Shift tickets: RB-12); optional agent = "claude" or "codex"; [departments], each role's department; optional [failure_issues], where failed runs are filed
 .nightshift/local.toml               # the checks a computer runs on an issue assigned to Night Shift
 .claude/agents/<role>.md             # the role's minion for Claude Code
 .codex/agents/<role>.toml            # the same minion for Codex
@@ -110,6 +110,19 @@ vault-curator = "Business Operations/Information Management"
 - Moving a role keeps each job's version, so its packages stay valid. Like any commit, it counts as a change for a job whose `scope` or `watch` covers `.nightshift/`, such as `scope = "."`.
 
 When setting up jobs, or asked to add departments: list every role with its jobs, propose a department for each, and ask the user to confirm the list; if you cannot ask, write the list you proposed. Then write the lines and go through steps 10 and 11. `validate_jobs` answers each job's `department`: check them. On a server that does not know `departments` yet, `validate_jobs` refuses the key: stop and say so.
+
+## Failure issues: `[failure_issues]` in `.nightshift/defaults.toml`
+
+Only when the user asks for it ("open a ticket when a job fails"): a failed run whose report names no tracker issue is then filed in Linear by the factory, through the Linear workspace connected to this repository in the factory's web app (Settings, Assigned issues; not Control Room's own Linear connection), with nothing asked of the session. Each job has one open issue titled `Night Shift: <job_id> failed`: a new failure comments on it, and once it is completed or canceled the next failure opens a new one. Either holds the run's summary, the delivery steps that failed and its report, cut together past 50,000 characters, then a link to its page. `assignee` is a person of that workspace, by name or email; leave it out for none.
+
+```toml
+[failure_issues]
+tracker = "linear"
+team = "ENG"
+assignee = "someone@example.com"
+```
+
+Tell the user it lets the factory write to their tracker unattended, and that a failed run's report, which may quote private repository content, becomes the issue's description, visible to everyone who can see that team. It is not a minion permission: `task_creation` stays as it is. A run's steps show **Failure filed in Linear**, or **Failure not filed** and why.
 
 ## Review by reading: `[review] read`
 
@@ -346,6 +359,8 @@ Everything above is allowed by default. When the user wants a limit (step 5), us
 | any network beyond the repository's bootstrap and checks | `network = "forbidden"`; the tracker issue then becomes a proposal too |
 | one action in particular (posting to Slack, a write API, a command, a folder it should not read) | a rule in the job's procedure, such as "Do not post messages; report them instead." |
 | running commands, fetching web pages or calling an MCP tool, for every job of a role | Claude Code: leave `Bash`, `WebFetch`/`WebSearch` or that MCP tool out of the minion's `tools`. With `Bash` kept, the minion can still reach the network through commands (`curl`), so only leaving out `Bash` keeps a role off the network |
+
+None of these stops the factory itself filing a failed run in the tracker: only `[failure_issues]` (above) turns that on, for the whole repository.
 
 A minion asks no questions by default: it decides each open point itself and makes the change it decided, or returns it as a proposal or tracker issue as its permissions allow. To let a job leave questions for a person, say so in its procedure, such as "List under `## Needs a person` what a person must settle before merging." The Floor shows that section above the pull request's actions.
 
