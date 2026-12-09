@@ -1,6 +1,6 @@
 ---
 name: nightshift-setup
-description: Set up Night Shift for the current repository - analyze it, propose background jobs, write them to .nightshift/ (like .github/workflows), create one minion agent per role, and validate everything with the factory. Also creates the Claude routine that runs them. Use for /nightshift-setup, $nightshift-setup, "set up the factory here", "create a routine", "add a Night Shift job", "add departments", "add this repository's checks", or a plain wish about reviewing a job's work, such as "when I review the blog posts, show me the posts" or "open the notes rendered".
+description: Set up Night Shift for the current repository - analyze it, propose background jobs, write them to .nightshift/ (like .github/workflows), create one minion agent per role, and validate everything with the factory. Also creates the Claude routine that runs them. Use for /nightshift-setup, $nightshift-setup, "set up the factory here", "create a routine", "add a Night Shift job", "add departments", "add this repository's checks", "check my existing jobs", "which jobs went silent", "give this job a contract", or a plain wish about reviewing a job's work, such as "when I review the blog posts, show me the posts" or "open the notes rendered".
 ---
 
 Night Shift jobs live in the repository they watch, the way GitHub Actions workflows live in `.github/workflows/`. Each job belongs to a role, and each role has a minion: an agent that runs that role's jobs, reading only unless they write, and appears on the factory floor.
@@ -22,7 +22,7 @@ Night Shift jobs live in the repository they watch, the way GitHub Actions workf
    - Claude Code: `claude mcp add --scope project --transport http nightshift <factory URL>/mcp/ --header 'Authorization: Bearer ${NIGHTSHIFT_TOKEN}'` (single quotes keep the variable unexpanded in `.mcp.json`)
    - Codex: the `.codex/config.toml` entry in step 8
    - and `export NIGHTSHIFT_TOKEN=<API key from the factory's Settings, API keys>`
-2. Run `git remote get-url origin` and note the repository (owner/repo). Read `.nightshift/` if it exists; extend it rather than replacing it. The Night Shift skills are installed with `npx skills add Tenjin-Tech/nightshift-skills` and tracked in `skills-lock.json`. To refresh them, run `npx skills update`; never copy or edit their files by hand.
+2. Run `git remote get-url origin` and note the repository (owner/repo). Read `.nightshift/` if it exists; extend it rather than replacing it. When it already has jobs and the user asked for nothing more precise, go through **Expected deliveries**, then **A job's contract**, below first, then ask whether they also want new jobs: stop here if not. The Night Shift skills are installed with `npx skills add Tenjin-Tech/nightshift-skills` and tracked in `skills-lock.json`. To refresh them, run `npx skills update`; never copy or edit their files by hand.
 3. Analyze the repository before proposing anything: each job you propose must point at something you found here. Read the README, AGENTS.md or CLAUDE.md and the conventions they state; the manifests and lockfiles (`package.json`, `pyproject.toml`, `go.mod`, ...); how it is tested, linted and built (`Makefile`, `.github/workflows/`, the commands they run); the top-level folders; and what changes often (`git log --stat -50`). For code, also measure:
    - `TODO`, `FIXME`, `HACK` and `XXX` markers (`git grep -n -E "TODO|FIXME|HACK|XXX"`): how many, and in which folders;
    - duplicated code: the same function or block copied across files, helpers re-implemented in several modules;
@@ -43,7 +43,7 @@ Night Shift jobs live in the repository they watch, the way GitHub Actions workf
    - Most jobs audit: read-only. What an audit finds is a suggestion, which people prioritise with the rest of their work, or a gate, which a workflow waits on (a draft a person approves before the next job writes it).
      When step 3 found a tracker, a suggestion becomes a tracker issue: the procedure names the team and says never to add the label a `linear` hopper takes, and the role's minion gets the tracker's MCP tools. Otherwise, and for a gate, it is a proposal awaiting approval. Settle this after step 5, with the permissions the user chose: a minion with `task_creation = "human_approval_required"` or `network = "forbidden"` cannot file the issue and returns it as a proposal, so that job keeps proposals allowed and gets the proposal procedure; give `proposals = "forbidden"` and the filing procedure only to a job that may create the issue, and ask the apply-proposals question then if it was skipped because every job had `proposals = "forbidden"`.
    - A job may change the repository when the change is safe to review as a pull request, for example updating documentation to match the code. It edits only inside its `scope`; the factory session commits its edits on a branch and opens a pull request, which is the human review. A writer that changes code names the repository's checks in its procedure (step 3), so its minion gets `Bash`. When a person judges a writer's work by reading what it wrote (a blog post, a note, a client page) rather than its diff, set `[review] read` to those files' pattern (see Job format): Control Room opens them rendered.
-   - When it runs: by default, after a commit changes its `scope` (list other paths in `watch` when they should count too, since docs go stale when the code changes). Set `every = "7d"` (or `12h`, `30m`) to run it on a schedule instead, whether or not anything changed, or, for exact times, `cron = "0 9 * * MON"` (standard 5 fields, UTC). Add `shift = "night"` to any of these to run it only between 22:00 and 06:00 UTC.
+   - When it runs: by default, after a commit changes its `scope` (list other paths in `watch` when they should count too, since docs go stale when the code changes). Set `every = "7d"` (or `12h`, `30m`) to run it on a schedule instead, whether or not anything changed, or, for exact times, `cron = "0 9 * * MON"` (standard 5 fields, UTC). Add `shift = "night"` to any of these to run it only between 22:00 and 06:00 UTC. When a scheduled job should always have something to deliver (a daily sync, a weekly report), also set `expect_every` (**Expected deliveries** below), so its silence shows.
    If you cannot ask, keep the two or three with the best evidence and continue.
 5. Before writing anything, show the user what each kept job will be allowed to do, and ask what to change. The defaults allow more than people expect, so on a first setup (no `.nightshift/` yet) say so plainly. One row per job, for example:
 
@@ -126,6 +126,47 @@ assignee = "someone@example.com"
 ```
 
 Tell the user it lets the factory write to their tracker unattended, and that a failed run's report, which may quote private repository content, becomes the issue's description, visible to everyone who can see that team. It is not a minion permission: `task_creation` stays as it is. A run's steps show **Failure filed in Linear**, or **Failure not filed** and why.
+
+## Expected deliveries: a job's `expect_every`
+
+A job can stop producing without failing: no machine can take it, or each run ends `no_op` because what it reads from broke. With `expect_every = "3d"`, Needs you says so once the job has delivered nothing for that long. Only a `completed` run of its own counts as a delivery: not a `no_op`, a reply to a person or a reworked pull request.
+
+Do this when setup runs on a repository that already has jobs, and on its own when the user asks to check their jobs or which ones went silent.
+
+1. Call `factory_status` with this repository. Each job's `deliveries` says how many of its runs delivered in the last 60 days, the last date and the longest time between two; `eligibility` and `last_run` say where it stands. If jobs have no `deliveries`, the factory is older than this: stop and say so.
+2. Put each job in one group, from its file and these numbers:
+   - **Silent now**: it has a schedule, but no run or no delivery, or its last delivery is much older than its usual rhythm. A job added in the last days is only new: check with `git log -1 --format=%cs -- .nightshift/jobs/<id>.toml`.
+   - **Regular**: it has a schedule, delivered at least three times, and always should: a sync, a digest, a report.
+   - **Silence is normal**: it takes tickets (`[[hopper]]`), runs after changes or on another job's packages, or looks for problems there may be none of (audits, repairs, security fixes). Leave `expect_every` out.
+3. For each silent job, look for why before proposing anything. No run at all: compare its `agent`, `runs_on`, `needs` and `priority` with the machines that run this repository's other jobs. Runs that all end `no_op`: read the last one's report (`run_report`) and check that its source still answers. Say what you found and what you only suspect, and propose the fix; never loosen `needs` or a permission to make a job run.
+4. Choose a delay for the regular jobs, and for the silent ones that should deliver: longer than the longest time between two deliveries, by about a third, in whole days, and at least twice `every`, or one day more than the longest wait between two `cron` times. When that longest time was itself an outage (a daily job that delivered nothing for a week, then caught up), leave it out of the count. Too short cries wolf, and people stop reading it.
+5. Show the user one row per job: its group, what it delivered, the delay you propose or why it gets none. Put the silent ones first. Ask what to change; if you cannot ask, write the regular ones only and list the rest.
+6. Add `expect_every = "<delay>"` beside the job's `every` or `cron`, above its first `[table]`. Change nothing else: the job keeps its version, so it does not run again and its open pull request keeps its packages. Then go through steps 10 and 11. If `validate_jobs` refuses the key, the factory is older than this: stop and say so.
+7. Say when it starts: at the first pass after the merge. A job that never delivered is given the whole delay from then; one whose last delivery is already older than its delay shows in Needs you at once. Pausing a job ends the wait, and resuming it starts a new one.
+
+## A job's contract: `[[publishes]]`, `fresh_for`, `max_open`
+
+A job file is a contract: what the job reads, what it may do, what it owes. Each clause here is checked by the factory. What nobody checks stays an instruction, in the procedure. Every clause is optional: propose one only for a problem you can show in this repository, never all of them on every job.
+
+| Clause | What it says | When it is broken |
+|---|---|---|
+| `expect_every = "3d"` | The job delivers at least this often (**Expected deliveries**) | Needs you says so |
+| `[[publishes]]` | What a completed run hands over | The run cannot finish as completed |
+| `fresh_for = "3d"`, on a `[[dependencies]]` | How old an input may be | The job waits for the next one |
+| `max_open = 2` | How many of its pull requests and proposals may wait at once | It starts nothing new until one is settled |
+
+Find the problems, job by job:
+
+1. **`[[publishes]]`**: two jobs whose procedures both describe the same package in prose ("return the title, the audience and the sources"), or a procedure that fixes a place or a heading its output must have. Read the package's last real outputs (`run_report`, or the files its merged pull requests changed) and write only what every good one already has.
+   - `carries`: the package's fields, as names (`carries = ["title", "sources"]`) or with types: `text`, `number`, `boolean`, `list`, `object` or `any`. A field the next job reads from the package's content starts with `content.`. Say what a field means in `about`, where its name does not.
+   - Give every field an honest way out: `optional = true` when it can be unknown, or a value such as `"unknown"` in `one_of`. An agent made to fill a field it cannot know invents it.
+   - `files`: for a job that writes, patterns inside its `scope`; the pull request must add or change a file for each one. `contains`: exact texts, such as a heading, which each of those files holds, or the report when there is no `files`.
+   - Then cut from the procedure what the clause now says: the factory adds it to the minion's instructions, so it is written once.
+   - A completed run owes every package listed; one with nothing to deliver ends `no_op` and hands nothing on. Leave out a package only some runs give.
+2. **`fresh_for`**: a job whose procedure checks the date of what it receives, or whose output is wrong when its input is last week's. It makes nothing run: the job that gives the input keeps its own schedule, so `fresh_for` is longer than that job usually takes to deliver and for its pull request to merge, counted from the end of its run.
+3. **`max_open`**: a scheduled job with several pull requests or proposals open at once (`gh api "repos/<owner>/<repo>/pulls?state=open&per_page=100" --jq '.[] | [.created_at, .head.ref] | @tsv'`, its branches start with `nightshift/`). Suggest 1 when each builds on the same files, else 2 or 3. Reworking one, and a run a person asks for, never wait.
+
+Show the user one row per clause: the job, the clause, what you saw that calls for it, and what changes. Ask which to keep; if you cannot ask, write none and list them. Then add them: `max_open` is a top-level key, above the first `[table]`; `fresh_for` goes inside its `[[dependencies]]`; `[[publishes]]` is a table of its own. Say that adding or changing `[[publishes]]`, like any change to what a job does, gives the job a new version: it runs again, its dependents wait for that run, and packages an open pull request still holds are no longer handed on, so merge or close that one first. The other clauses never do. Then go through steps 10 and 11. If `validate_jobs` refuses a key, the factory is older than this: stop and say so. A job that writes and has `[[publishes]]` also needs this repository's `nightshift-factory` skill up to date (`npx skills update`), or it waits and says so.
 
 ## Review by reading: `[review] read`
 
@@ -249,6 +290,8 @@ procedure = "procedures/docs-refresh.md"
 scope = "docs"                            # the only directory it may edit
 every = "7d"                              # weekly, whether or not anything changed; omit to run on changes
 # cron = "0 9 * * MON"                    # advanced, instead of every: Mondays 09:00 UTC
+# expect_every = "21d"                    # Needs you says so once it delivered nothing for this long; omit when silence is normal
+# max_open = 2                            # starts nothing new while this many of its pull requests and proposals wait
 # shift = "night"                         # only run between 22:00 and 06:00 UTC, whatever makes it due
 # agent = "codex"                         # only Codex workers run it ("claude": only Claude Code; "any": both)
 # agent = ["codex", "claude"]             # Codex while it can; Claude when Codex is out of allowance or not checking in
@@ -266,6 +309,11 @@ output = ["docs_change"]
 # label = "nightshift"
 # [review]                                # optional: how a person reviews its pull requests
 # read = ["docs/*.md"]                    # the files they read to decide, opened rendered before the diff
+# [[publishes]]                           # optional: what a completed run owes, checked by the factory (A job's contract)
+# package = "docs_change"                 # one of output
+# carries = { summary = "text", pages = { type = "list", optional = true, about = "The pages rewritten" } }
+# files = ["docs/**/*.md"]                # the pull request adds or changes a file here
+# contains = ["## See also"]              # and each of those files holds this text
 
 [permissions]
 source_access = "write_in_scope"
