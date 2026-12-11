@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run a Night Shift script job: python3 run_job.py <job_id> <run_id> <lease_token>, from the repository root.
+The lease token stays in argv: an agent's shell holds the whole command text in its own argv, so stdin or a variable would hide nothing.
 
 The factory session calls it for an assignment with `run`. It runs the command the job's committed .nightshift/ file
 names, and only that one, then sends the script's report and packages straight to the factory, so no model copies them.
@@ -23,6 +24,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
 try:
     import tomllib
@@ -74,13 +76,13 @@ def changes() -> list[str]:
     return [line[3:] for line in git("status", "--porcelain", "-uall").splitlines()]
 
 
-def committed_command(job_id: str) -> list[str]:
+def committed_command(job_id: str, head: str) -> list[str]:
     """The job's run as HEAD holds it, never the working tree: an earlier job's edit, or a caller, names no command."""
-    for path in git("ls-tree", "--name-only", "-z", "HEAD", "--", ".nightshift/jobs/").split("\0"):
+    for path in git("ls-tree", "--name-only", "-z", head, "--", ".nightshift/jobs/").split("\0"):
         if not path.endswith(".toml"):
             continue
         try:
-            job = tomllib.loads(git("show", f"HEAD:{path}"))
+            job = tomllib.loads(git("show", f"{head}:{path}"))
         except tomllib.TOMLDecodeError:
             continue
         if job.get("id") == job_id:
@@ -152,10 +154,23 @@ def run_script(command: list[str], env: dict[str, str], seconds: float) -> tuple
     return code, str(printed), str(errors), str(both)
 
 
+def url_password(value: str) -> set[str]:
+    """The password of a connection string, whatever its variable's name: postgres://user:password@host, its
+    ?password= parameter, or libpq's host=... password=... form."""
+    try:
+        passwords = {urlsplit(value).password}
+    except ValueError:
+        passwords = set()
+    for quoted, bare in re.findall(r"(?:^|[?&\s])password\s*=\s*(?:'((?:[^'\\]|\\.)*)'|([^&\s']+))", value):
+        passwords |= {quoted, re.sub(r"\\(.)", r"\1", quoted), bare}  # libpq quotes 'a b' and escapes \' inside.
+    return {form for password in passwords if password for form in (password, unquote(password))}
+
+
 def masked(text: str) -> str:
     """Without the values of this environment's secrets: a report is read by everyone who can read the repository.
     Without NUL characters either, which the factory cannot store."""
-    values = {value for name, value in os.environ.items() if SECRET_NAME.search(name) and len(value) >= MIN_SECRET}
+    values = {value for name, value in os.environ.items() if SECRET_NAME.search(name)}
+    values = {value for value in values | {part for value in os.environ.values() for part in url_password(value)} if len(value) >= MIN_SECRET}
     escaped = {json.dumps(value, ensure_ascii=ascii)[1:-1] for value in values for ascii in (True, False)}  # As a script printing JSON writes it.
     for value in sorted(values | escaped, key=len, reverse=True):
         text = text.replace(value, "[redacted]")
@@ -233,10 +248,12 @@ def main(job_id: str, run_id: str, lease: str) -> dict[str, Any]:
     try:
         if not re.fullmatch(r"[\w-]+", run_id) or not re.fullmatch(r"[0-9a-f]+", lease):
             raise Stopped("usage: run_job.py <job_id> <run_id> <lease_token>")
-        command = committed_command(job_id)
+        head = git("rev-parse", "HEAD").strip()
+        command = committed_command(job_id, head)
         if edited := changes():
             raise Stopped(f"uncommitted changes in {', '.join(edited[:5])}: a script job runs only what is committed")
-        started = call("POST", run_id, "start", lease, {"session_url": session_url()})  # Before the script: one whose result could not be sent never runs.
+        # The factory refuses a checkout that is not the commit its jobs were checked in at: same command, other script.
+        started = call("POST", run_id, "start", lease, {"session_url": session_url(), "commit": head})  # Before the script: one whose result could not be sent never runs.
         if started["run"] != command:
             raise Stopped(f"the factory runs {shlex.join(started['run'])}, not this commit's {shlex.join(command)}: check in this commit first")
         with tempfile.TemporaryDirectory(prefix="nightshift-") as folder:
