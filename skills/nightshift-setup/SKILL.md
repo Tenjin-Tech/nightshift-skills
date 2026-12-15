@@ -275,6 +275,19 @@ command = ["curl", "-sSfL", "--fail-early", "--max-time", "20",
 - A computer counts a capability its `local.toml` declares under the same name, activated on each of its logins, never one with `expect`: it does not check identities yet.
 - Sessions need the nightshift-factory skill at version 9 or later; an older one shows `update the nightshift-factory skill to run jobs that need capabilities`.
 
+## Connections: a job's `connections`
+
+Do this when a job needs a service behind a remote MCP server (Linear, PostHog, Sentry, Notion…) and its runs may happen where that service is not connected, such as a routine without the connector. A person signs in to the server once in Control Room (Settings › MCP servers), and Night Shift holds the sign-in: a job with `connections = ["linear"]` reaches the claimer's Linear connections that are on for its repository, through Night Shift, whichever routine, Codex cloud task or computer runs it. Prefer it to `needs` on a connector: no routine needs the connector, and the session's connection names the account (`linear-tenjin-tech`).
+
+```toml
+connections = ["linear", { provider = "posthog", write = true }]  # read tools only, unless write = true
+```
+
+- A provider is the catalogue's key (`linear`, `posthog`, `sentry`, `notion`…), or for a server added by its URL, its host without `mcp.` (`mcp.acme.dev`: `acme-dev`).
+- Without `write = true`, the run gets the server's read tools (`readOnlyHint`) alone. With it, its other tools too, each as its owner's permission says: Allow, Ask (the call waits up to 10 minutes for the owner's Allow on the run's page) or Off. A job that files tickets needs `write = true`, and its owner may set that tool to Allow in Settings › MCP servers so the run never waits.
+- The runs use the connections of whoever claimed them, signed in with GitHub: a session connected with the access key gets none, so such a job waits for a signed-in session. Sessions need the nightshift-factory skill at version 12 or later.
+- The procedure names the service's tools as the server does (`save_issue`), never a connector's full name: the factory session calls them for the minion. Changing `connections` never makes a job run again.
+
 ## Job format: `.nightshift/jobs/<id>.toml`
 
 Only these fields are accepted; anything else fails validation.
@@ -322,6 +335,7 @@ every = "7d"                              # weekly, whether or not anything chan
 # agent = ["codex", "claude"]             # Codex while it can; Claude when Codex is out of allowance or not checking in
 # runs_on = "brain-a-reader"              # only routines whose NIGHTSHIFT_LABELS include this label, or the computer of that name, run it
 # needs = ["browser"]                     # only workers whose own test found these .nightshift/capabilities.toml capabilities run it
+# connections = ["linear"]                # MCP servers its claimer signed in to on Night Shift; { provider = "linear", write = true } for changes
 # secrets = ["BILLING_KEY"]               # on a computer: variables its session gets from that job's own Keychain entry
 # allow = ["Bash(bq query:*)"]            # on a computer: permission rules for its session alone
 watch = ["src"]                           # without every: also run again when these change
