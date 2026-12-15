@@ -316,6 +316,7 @@ external_writes = "forbidden"
 # task_creation = "human_approval_required"  # optional: forbid the tracker issue the procedure asks for; only a proposal
 # network = "forbidden"                   # optional: network only for the repository's bootstrap and checks
 # proposals = "forbidden"                 # optional: no proposals; follow-ups become tracker issues
+# flags = "allowed"                       # optional: may flag things for a person to look into (Flags below)
 ```
 
 A job that changes the repository edits only inside `scope`, delivered as a pull request, and can watch other paths:
@@ -447,6 +448,12 @@ To have one job apply every job's proposals, without listing each, give it a `[[
 
 Each approval reaches one dependent's next successful run, once: the first job to take it, even when two depend on the same job's proposals or the one that took it is later removed, whatever happens to the upstream since; proposals still awaiting a decision hold it (`waiting for package: backend-audit/proposal (1 awaiting approval)`). A dependent that also runs on a schedule (`every` or `cron`) or on other packages is never held by proposals: it runs as those say, and each run takes the approvals there are, so a backlog job (labelled tracker tickets every 30 minutes, say) can also implement the proposals approved on the Floor; its procedure then says to do an approved proposal first. Without such a job, approving only records the decision.
 
+### Flags: `flags = "allowed"`
+
+A flag is something a run hands a person to look into, when it is neither a change to the repository (a proposal, which a job implements as a pull request) nor a ticket for a team: a figure that moved for no reason the run can tell, a client gone quiet, tracking that looks broken. Off by default. With `flags = "allowed"` in `[permissions]`, the procedure says when to flag, in place of "file a Linear ticket": "Flag it for a person, keyed `traffic-jump-<YYYY-MM>`: what moved, by how much, from when, what you checked and ruled out, and your sources." It needs no write access, network or tracker, so a read-only job keeps them as they are.
+
+Control Room lists each open flag in Needs attention, for the people who can read the repository: **Start thread** opens a thread on their Mac, in that repository, with the flag's context as its task, and **Dismiss** sets it aside; either closes it for everyone, and needs push access. One flag per job and key: a later run raising an open key updates it, and a key someone dealt with is never raised again, so the key names the occurrence (a month, a client), not the kind of problem. A run raises at most 10. A job with flags allowed waits for nightshift-factory skill version 13, since an older one would drop them.
+
 ## Procedure format: `.nightshift/procedures/<name>.md`
 
 Write it for a worker who has never seen the repository. Keep these rules, which every Night Shift procedure follows:
@@ -456,7 +463,7 @@ You are the **notes-gardener**. This is a read-only audit of the `scope` directo
 
 ## Rules
 
-- Do not modify, create or delete anything. Do not create issues, pull requests, commits or any external write. A fix is a proposal awaiting human approval. <A job that files suggestions (`proposals = "forbidden"`): "Do not modify, create or delete any file, and create no pull request or commit. Your one external write is the tracker issue of the last step.">
+- Do not modify, create or delete anything. Do not create issues, pull requests, commits or any external write. A fix is a proposal awaiting human approval. <A job that files suggestions (`proposals = "forbidden"`): "Do not modify, create or delete any file, and create no pull request or commit. Your one external write is the tracker issue of the last step."> <A job that flags (`flags = "allowed"`): "What needs a person to look into, rather than a change, you flag for them as the last step says; you file no ticket for it.">
 - Every claim needs a `file:line` reference you actually read. No reference, no claim.
 
 ## Steps
@@ -465,6 +472,7 @@ You are the **notes-gardener**. This is a read-only audit of the `scope` directo
 2. Pick the findings worth a human's time. Prefer clear evidence over impressive claims.
 3. Write the report with `## Finding`, `## Evidence`, `## Proposed finite task` (title, 2-4 testable acceptance criteria, marked **Proposal, awaiting approval**; its title and first sentence in plain words, with no code, since a person decides from them) and `## Review`, where you re-read each reference and confirm or downgrade the claim.
 <A job that files suggestions, before the outcome: "When the review passed, file the proposed task as one tracker issue in <team>, with the labels the repository requires on every ticket, if it names any, but never `<label>`: a person decides to do it by adding that one, so never add it.", `<label>` being the label of the `linear` hopper that reads <team> (with no such hopper, leave out "but never" and what follows), and `completed` then needs the issue filed.>
+<A job that flags, before the outcome: "For each <what needs a person>, return a flag keyed `<key with what makes it new>`: its title, what you saw, and as its context everything a person's agent needs to start without this run: the figures and their source, what you checked and ruled out, and links to each source. Say each flag in the report too.">
 4. Outcome: `completed` when the report is written and the review passed; `no_op` when nothing needs review (say what you checked); `failed` when you could not finish (say why).
 ```
 
