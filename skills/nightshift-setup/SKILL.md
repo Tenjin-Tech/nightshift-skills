@@ -285,7 +285,7 @@ connections = ["linear", { provider = "posthog", write = true }]  # read tools o
 
 - A provider is the catalogue's key (`linear`, `posthog`, `sentry`, `notion`…), or for a server added by its URL, its host without `mcp.` (`mcp.acme.dev`: `acme-dev`).
 - Without `write = true`, the run gets the server's read tools (`readOnlyHint`) alone. With it, its other tools too, each as its owner's permission says: Allow, Ask (the call waits up to 10 minutes for the owner's Allow on the run's page) or Off. A job that files tickets needs `write = true`, and its owner may set that tool to Allow in Settings › MCP servers so the run never waits.
-- The runs use the connections of whoever claimed them, signed in with GitHub: a session connected with the access key gets none, so such a job waits for a signed-in session. Sessions need the nightshift-factory skill at version 12 or later.
+- The runs use the connections of whoever claimed them, signed in with GitHub: a session connected with the access key gets none, so such a job waits for a signed-in session. It also waits until that person has a connection of each provider it lists, on for its repository and needing no new sign-in, and tells the session that asked for work which one is missing. Sessions need the nightshift-factory skill at version 12 or later.
 - The procedure names the service's tools as the server does (`save_issue`), never a connector's full name: the factory session calls them for the minion. Changing `connections` never makes a job run again.
 
 ## Job format: `.nightshift/jobs/<id>.toml`
