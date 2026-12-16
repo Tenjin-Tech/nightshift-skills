@@ -116,7 +116,7 @@ When setting up jobs, or asked to add departments: list every role with its jobs
 
 ## Failure issues: `[failure_issues]` in `.nightshift/defaults.toml`
 
-Only when the user asks for it ("open a ticket when a job fails"): a failed run whose report names no tracker issue is then filed in Linear by the factory, through the Linear workspace connected to this repository in the factory's web app (Settings, Assigned issues; not Control Room's own Linear connection), with nothing asked of the session. Each job has one open issue titled `Night Shift: <job_id> failed`: a new failure comments on it, and once it is completed or canceled the next failure opens a new one. Either holds the run's summary, the delivery steps that failed and its report, cut together past 50,000 characters, then a link to its page. `assignee` is a person of that workspace, by name or email; leave it out for none.
+Only when the user asks for it ("open a ticket when a job fails"): a failed run whose report names no tracker issue is then filed in Linear by the factory, through the Linear workspace chosen for this repository in the factory's web app (Settings, Assigned issues, **Issues from jobs**, else the one its assigned issues come from; not Control Room's own Linear connection), with nothing asked of the session. Each job has one open issue titled `Night Shift: <job_id> failed in <owner>/<repo>`: a new failure comments on it, and once it is completed or canceled the next failure opens a new one. Either holds the run's summary, the delivery steps that failed and its report, cut together past 50,000 characters, then a link to its page. `assignee` is a person of that workspace, by name or email; leave it out for none.
 
 ```toml
 [failure_issues]
