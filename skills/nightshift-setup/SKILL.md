@@ -10,8 +10,7 @@ Night Shift jobs live in the repository they watch, the way GitHub Actions workf
 .nightshift/procedures/<name>.md     # the instructions its minion follows (a script job has a command instead)
 .nightshift/defaults.toml            # ticket_prefix = "RB" (its Night Shift tickets: RB-12); optional agent = "claude" or "codex"; [departments], each role's department; optional [failure_issues], where failed runs are filed
 .nightshift/local.toml               # the checks a computer runs on an issue assigned to Night Shift
-.claude/agents/<role>.md             # the role's minion for Claude Code
-.codex/agents/<role>.toml            # the same minion for Codex
+.claude/agents/<role>.md             # the role's minion, for Claude Code and Codex alike
 .mcp.json, .codex/config.toml        # the factory connection, so every session (including cloud) can reach it
 .claude/settings.json                # with a job that writes: the permission to open its pull requests; with a script job: to run it
 ```
@@ -54,7 +53,7 @@ Night Shift jobs live in the repository they watch, the way GitHub Actions workf
 
    Then list the levers, one line each, from "Restricting a minion" below (read-only, `merge = "auto"`, `task_creation`, `network`, `proposals`, a procedure rule, the minion's `tools`), `[review] read` for a writer whose output a person reads to decide, plus `agent` and `priority`: suggest `if_budget` or `leftover` for improvement jobs, so they never use allowance mandatory jobs need. Explain priority as the Floor shows it, as coins at the job's feet, each the share of the plan's allowance the job may spend: three coins `mandatory` (all of it), two `if_budget` (while each window is on pace to keep 10% at its reset), one `optional` (25%), an apple core `leftover` (only from the last 20:00 UTC at least 5 hours before the longest window resets, while it keeps what the account usually spends until then, learned from its usage). The room kept is for a whole window ahead and shrinks as the reset nears, so the end of a window is spent, not lost. A red cross over the coins means the job waits now: at the current pace a window would end above its line. It runs again once that window resets or the pace slows. The factory reads usage from a Claude token saved in Settings, or else from what workers report. Ask "Keep these, or change any?" and apply the answers. If you cannot ask, keep the defaults and list them in step 13 so the user can change them later.
 6. Write each job and its procedure using the formats below. Reuse one role for similar jobs; keep jobs that write in their own roles, since a role's minion either reads or writes.
-7. Write one minion per role, using the formats below (the writer variant for roles whose jobs write). A role with only script jobs needs none. Do not overwrite an existing agent file with the same name unless it is a Night Shift minion.
+7. Write one minion per role, using the formats below (the writer variant for roles whose jobs write). A role with only script jobs needs none. Do not overwrite an existing agent file with the same name unless it is a Night Shift minion. Write no `.codex/agents/<role>.toml`: the Codex factory session reads the same file, and delete one an older setup wrote for a role, since nothing reads it any more.
 8. Make sure the factory connection is committed, keeping any other entries in these files:
    - `.mcp.json`: a `nightshift` server with `"type": "http"`, the factory URL ending in `/mcp/`, and the header `"Authorization": "Bearer ${NIGHTSHIFT_TOKEN}"`. `claude mcp get nightshift` shows the URL you are connected to.
    - `.codex/config.toml`:
@@ -517,11 +516,11 @@ None of these stops the factory itself filing a failed run in the tracker: only 
 
 A minion asks no questions by default: it decides each open point itself and makes the change it decided, or returns it as a proposal or tracker issue as its permissions allow. To let a job leave questions for a person, say so in its procedure, such as "List under `## Needs a person` what a person must settle before merging." The Floor shows that section above the pull request's actions.
 
-`[permissions]` and procedure rules are instructions the minion follows. Claude Code enforces a minion's `tools`, so use them when a limit must hold even if the minion misreads; a Codex agent file cannot change the session's sandbox or MCP servers, so set `agent = "claude"` on such a job. Keep jobs with different limits in different roles, since a role's minion has one set of tools.
+`[permissions]` and procedure rules are instructions the minion follows. Claude Code enforces a minion's `tools`, so use them when a limit must hold even if the minion misreads; Codex holds its minion to none of them, only to the factory session's sandbox, so set `agent = "claude"` on such a job. Keep jobs with different limits in different roles, since a role's minion has one set of tools.
 
 ## Minion formats
 
-Claude Code, `.claude/agents/<role>.md`:
+`.claude/agents/<role>.md`, for Claude Code and Codex alike (Codex reads its body as the minion's instructions):
 
 ```markdown
 ---
@@ -533,18 +532,7 @@ tools: Read, Grep, Glob
 You are the notes-gardener minion of the Night Shift floor. You receive one assignment: a task, a scope_path relative to the repository root, permissions and instructions. Follow the instructions exactly. You only read: never edit, create or delete files, and make no external write your instructions do not ask for, and never push, merge, open or comment on a pull request. Return the report Markdown, an outcome (completed, no_op or failed), a one-line factual summary and, only for completed, an optional proposal with title, evidence and acceptance_criteria.
 ```
 
-Codex, `.codex/agents/<role>.toml`:
-
-```toml
-name = "notes-gardener"
-description = "Night Shift minion for the notes-gardener station. Runs one assigned read-only Night Shift job and returns its report."
-sandbox_mode = "read-only"
-developer_instructions = """
-You are the notes-gardener minion of the Night Shift floor. You receive one assignment: a task, a scope_path relative to the repository root, permissions and instructions. Follow the instructions exactly. You only read: never edit, create or delete files, and make no external write your instructions do not ask for, and never push, merge, open or comment on a pull request. Return the report Markdown, an outcome (completed, no_op or failed), a one-line factual summary and, only for completed, an optional proposal with title, evidence and acceptance_criteria.
-"""
-```
-
-For a role whose jobs write, the minion may also edit. Claude Code: `tools: Read, Grep, Glob, Edit, Write`. Codex: `sandbox_mode = "workspace-write"`. When the role's procedures run commands, add `Bash` to the Claude Code tools. Its instructions say it may edit files only inside scope_path, never runs git beyond `git status --short`, and lists each change with its justifying `file:line` in the report.
+For a role whose jobs write, the minion may also edit: `tools: Read, Grep, Glob, Edit, Write`. When the role's procedures run commands, add `Bash` to its tools. Its instructions say it may edit files only inside scope_path, never runs git beyond `git status --short`, and lists each change with its justifying `file:line` in the report.
 
 When a role's procedures call MCP tools, list each one in the Claude Code `tools` under every name a session may give it, since the name depends on how the session reaches the server: `mcp__claude_ai_<connector>__<tool>` through a claude.ai connector (its name with spaces as underscores, as in `mcp__claude_ai_Claap__get_recording`), and `mcp__<server>__<tool>` through `.mcp.json` or `claude mcp add` (`mcp__Claap__get_recording`). A name the session does not have is dropped without an error, so a minion listing only the other name starts without the tool and fails its job. `mcp__<server>__*` gives a role a whole server, again once per name. Claude Desktop's local sessions name a claude.ai connector by its connection id instead (`mcp__<uuid>__<tool>`), which no committed file can list for every user: there, a role gets that service only through a `.mcp.json` server, or with no `tools` line, which gives the minion every tool of the session.
 
