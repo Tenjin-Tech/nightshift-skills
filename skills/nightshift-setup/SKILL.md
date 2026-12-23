@@ -231,14 +231,14 @@ Do this at the end of setup when the repository has a `.nightshift/local.toml`, 
 It lists what runs on a person's computer really use, so each computer can test it and show it on its card. Nothing here blocks a run.
 
 1. Infer candidates, naming where each came from: `.mcp.json` and `enabledMcpjsonServers` in `.claude/settings.json`; the repository's skills, AGENTS.md and CLAUDE.md, which name the tools they rely on; the MCP tools past runs called, when transcripts exist on this computer; the commands those skills and checks call. These overstate: a server can be configured and never needed, and instructions can name a tool for work the factory does itself, such as moving an issue or sending its screenshots.
-2. For each, propose one way to test it: an MCP tool that only reads and needs no arguments, named in full (`mcp__linear-server__whoami`; a claude.ai connector is `mcp__claude_ai_Linear__whoami`), or a command that succeeds when it is there. Never a tool that changes anything: it runs every day. List the same tool under each name it can have.
+2. For each, propose one way to test it: an MCP tool that only reads and needs no arguments, named in full (`mcp__linear-server__GetCurrentUser`; a claude.ai connector is `mcp__claude_ai_Linear__GetCurrentUser`), or a command that succeeds when it is there. Never a tool that changes anything: it runs every day. List the same tool under each name it can have.
 3. Ask the user which to keep, and write only those. If you cannot ask, write nothing. When the file already declares some, show only the difference: new candidates, and declared ones nothing points to any more. Remove nothing without asking.
 4. Say that every computer running this repository must be updated before this is merged: an older one refuses a `.nightshift/local.toml` with this field, which fails its issues.
 
 ```toml
 [[capability]]
 name = "linear"
-tools = ["mcp__linear-server__whoami", "mcp__claude_ai_Linear__whoami"]  # Any one that answers activates it.
+tools = ["mcp__linear-server__GetCurrentUser", "mcp__claude_ai_Linear__GetCurrentUser"]  # Any one that answers activates it.
 
 [[capability]]
 name = "browser"
@@ -287,7 +287,7 @@ connections = ["linear", { provider = "posthog", write = true }]  # read tools o
 - A provider is the catalogue's key (`linear`, `posthog`, `sentry`, `notion`…), or for a server added by its URL, its host without `mcp.` (`mcp.acme.dev`: `acme-dev`).
 - Without `write = true`, the run gets the server's read tools (`readOnlyHint`) alone. With it, its other tools too, each as its owner's permission says: Allow, Ask (the call waits up to 10 minutes for the owner's Allow, in Control Room or on the run's page) or Off. A job that files tickets needs `write = true`, and its owner may set that tool to Allow in Settings › MCP servers so the run never waits.
 - The runs use the connections of whoever claimed them, signed in with GitHub: a session connected with the access key gets none, so such a job waits for a signed-in session. It also waits until that person has a connection of each provider it lists, on for its repository and needing no new sign-in, and tells the session that asked for work which one is missing. Sessions need the nightshift-factory skill at version 12 or later.
-- The procedure names the service's tools as the server does (`save_issue`), never a connector's full name: the factory session calls them for the minion. Changing `connections` never makes a job run again.
+- The procedure names the service's tools as the server does (`CreateIssue`), never a connector's full name: the factory session calls them for the minion. Changing `connections` never makes a job run again.
 
 ## Job format: `.nightshift/jobs/<id>.toml`
 
